@@ -347,6 +347,7 @@ var APP=(function(){
     if(d){
       mise(hyouji(d));
       seikyuHajimeru(d.seikyu);
+      $('#ugokanai').hidden=true;  // 請求書の画面が動いたので「動いていません」を消す（パソコン版と同じ）
       $('#app-zaiko').srcdoc=d.zaiko.html;
       function tab(n){
         ['seikyu','zaiko'].forEach(function(x){$('#app-'+x+'-ban').hidden=x!==n;$('#app-tab-'+x).setAttribute('aria-selected',x===n?'true':'false');});
