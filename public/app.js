@@ -100,7 +100,7 @@ var SEIKYU={
       aru++;
       var n='明細'+(i+1)+'：', s=D.shohin.filter(function(y){return y.code===m.code;})[0];
       if(!s){e.push(n+(m.moji?'「'+m.moji+'」は商品マスタにありません。一覧から選んでください':'商品を選んでください'));}
-      else if(s.kanri&&m.basho!=='自動'&&D.basho.indexOf(m.basho)===-1) e.push(n+'出荷元を選んでください');
+      else if(s.kanri&&D.basho.indexOf(m.basho)===-1) e.push(n+'出荷元を選んでください');
       if(!SEIKYU.hiduke(m.nouhin)) e.push(n+'納品日を入れてください');
       if(SEIKYU.seisu(m.honsu,1,D.honsuMax)===''||SEIKYU.seisu(m.honsu,1,D.honsuMax)===null) e.push(n+'本数は1〜'+KENSAKU.kanma(D.honsuMax)+'の整数です');
       if(SEIKYU.seisu(m.henkou,0,D.tankaMax)===null) e.push(n+'変更単価は0〜'+KENSAKU.kanma(D.tankaMax)+'の整数です');
@@ -114,10 +114,41 @@ var SEIKYU={
     x.meisai.forEach(function(m){
       var s=D.shohin.filter(function(y){return y.code===m.code;})[0], h=SEIKYU.seisu(m.honsu,1,D.honsuMax), t=SEIKYU.seisu(m.henkou,0,D.tankaMax);
       if(m.kara||!s||h===''||h===null||t===null) return;
-      r.push({code:s.code,mei:s.mei,ritsu:s.ritsu,basho:s.kanri&&m.basho!=='自動'?m.basho:'',honsu:h,henkou:t,
+      r.push({code:s.code,mei:s.mei,ritsu:s.ritsu,basho:s.kanri?m.basho:'',honsu:h,henkou:t,
               tanka:t===''?s.tanka:t,kin:(t===''?s.tanka:t)*h,nouhin:m.nouhin});
     });
     return r;
+  },
+  // 出荷元の在庫についての注意（確定は止めない。前受金・通関前・入荷前に請求書を出すことがあるため）。
+  // 在庫はデータを作ったときの在庫表のもの。同じ商品・同じ出荷元の明細は本数を合わせて比べる
+  chuui:function(x,D){
+    if(!D.zaikoJiten) return [];
+    var gou={}, saisho={}, r=[];
+    x.meisai.forEach(function(m,i){
+      var s=D.shohin.filter(function(y){return y.code===m.code;})[0], h=SEIKYU.seisu(m.honsu,1,D.honsuMax);
+      if(m.kara||!s||!s.kanri||!s.zaiko||D.basho.indexOf(m.basho)===-1) return;
+      var k=s.code+'\n'+m.basho;
+      if(!(k in saisho)){saisho[k]=i;gou[k]=0;}
+      if(typeof h==='number') gou[k]+=h;
+    });
+    Object.keys(saisho).sort(function(a,b){return saisho[a]-saisho[b];}).forEach(function(k){
+      var i=saisho[k], m=x.meisai[i], s=D.shohin.filter(function(y){return y.code===m.code;})[0], n=s.zaiko[m.basho];
+      if(n===0) r.push('明細'+(i+1)+'：'+m.basho+'に「'+s.mei+'」の在庫がありません');
+      else if(gou[k]>n) r.push('明細'+(i+1)+'：'+m.basho+'の「'+s.mei+'」の在庫は'+KENSAKU.kanma(n)+'本で、この請求書では合わせて'+KENSAKU.kanma(gou[k])+'本です');
+    });
+    return r;
+  },
+  // 出荷元の選択肢の表示（在庫の情報があれば本数をつける）
+  bashoMei:function(s,b,D){
+    if(!D.zaikoJiten||!s||!s.kanri||!s.zaiko) return b;
+    var n=s.zaiko[b];
+    return n>0?b+'（在庫'+KENSAKU.kanma(n)+'本）':b+'（在庫なし）';
+  },
+  // 最初から選んでおく出荷元（在庫が1か所だけのとき、その場所。ほかは ''）
+  bashoHajime:function(s,D){
+    if(!D.zaikoJiten||!s||!s.kanri||!s.zaiko) return '';
+    var aru=D.basho.filter(function(b){return s.zaiko[b]>0;});
+    return aru.length===1?aru[0]:'';
   },
   // 確定した請求書の題名（印刷からPDFにするときのファイル名になる）。例：20261205_○○商店_450000_請求書_261203122030
   // ファイル名に使えない文字（\ / : * ? " < > | と制御文字）は「_」にし、前後の空白と、先頭の「.」は除く
@@ -190,13 +221,16 @@ function seikyuHajimeru(D){
     var g=hina.content.firstElementChild.cloneNode(true);
     g.erabi=-1;
     var sel=$('.basho',g);
-    [['','選んでください']].concat(D.basho.map(function(b){return [b,b];}),[['自動','自動（在庫が1か所だけのとき）']]).forEach(function(b){
+    [['','選んでください']].concat(D.basho.map(function(b){return [b,b];})).forEach(function(b){
       var o=el('option','',b[1]);o.value=b[0];sel.appendChild(o);
     });
     kensakuRan($('.shohin',g),D.shohin,function(s){return s.code+'｜'+s.mei;},function(n){
       g.erabi=n;
       var s=D.shohin[n], nashi=!!s&&!s.kanri;
-      sel.disabled=nashi;if(nashi) sel.value='';
+      sel.disabled=nashi;
+      // 商品を選び直したら、出荷元をその商品に合わせて選び直す（前の商品の出荷元を残さない）
+      [].forEach.call(sel.options,function(o){if(o.value) o.textContent=SEIKYU.bashoMei(s,o.value,D);});
+      sel.value=nashi?'':SEIKYU.bashoHajime(s,D);
       $('.hyoujun',g).textContent=s?'標準 '+K(s.tanka)+'円・'+s.ritsu+'%':'';
       koushin();
     },'s'+(++gyouBan));
@@ -224,6 +258,8 @@ function seikyuHajimeru(D){
     document.querySelectorAll('[data-k]').forEach(function(d){d.textContent=K(k[d.dataset.k])+'円';});
     var ul=$('#riyuu');ul.innerHTML='';e.forEach(function(t){ul.appendChild(el('li','',t));});
     $('#riyuu-waku').hidden=!e.length;$('#kakutei').disabled=e.length>0;
+    var c=SEIKYU.chuui(x,D), cu=$('#chuui');cu.innerHTML='';c.forEach(function(t){cu.appendChild(el('li','',t));});
+    $('#chuui-waku').hidden=!c.length;$('#chuui-jiten').textContent=D.zaikoJiten;
     $('#tasu').disabled=meisai.children.length>=D.gyou;
     $('#kensu').textContent=meisai.children.length+'／'+D.gyou+'行';
     hozonZumi=x.meisai.every(function(m){return m.kara;})&&!x.torihiki;
@@ -336,7 +372,7 @@ function seikyuHajimeru(D){
 }
 
 var APP=(function(){
-  var KEY='kaikei-sumaho-data', KEISHIKI="スマホ用データ1", KOTEI={"han": "請求書作成画面1", "gyou": 20, "basho": ["大森廻漕店", "田野", "神戸事務所"], "retsu": ["形式", "No", "請求書ID", "請求日", "取引先", "商品コード", "商品名", "出荷元", "本数", "単価", "金額", "税率", "納品日", "敬称", "支払期限", "変更単価", "税抜合計10%", "消費税10%", "税抜合計8%", "消費税8%", "税込合計", "明細数"], "honsuMax": 99999, "tankaMax": 99999999}, JOUGEN=10485760;
+  var KEY='kaikei-sumaho-data', KEISHIKI="スマホ用データ2", KOTEI={"han": "請求書作成画面1", "gyou": 20, "basho": ["大森廻漕店", "田野", "神戸事務所"], "retsu": ["形式", "No", "請求書ID", "請求日", "取引先", "商品コード", "商品名", "出荷元", "本数", "単価", "金額", "税率", "納品日", "敬称", "支払期限", "変更単価", "税抜合計10%", "消費税10%", "税抜合計8%", "消費税8%", "税込合計", "明細数"], "honsuMax": 99999, "tankaMax": 99999999}, JOUGEN=10485760;
   function seisu(v,a,b){return typeof v==='number'&&Math.floor(v)===v&&v>=a&&v<=b;}
   function moji(v){return typeof v==='string';}
   function hairetsu(v,f){return Array.isArray(v)&&v.every(f);}
@@ -354,6 +390,10 @@ var APP=(function(){
        &&typeof x.kanri==='boolean'&&hairetsu(x.sagasu,moji);})||!s.shohin.length) return '商品のデータの形が違います';
     if(!hairetsu(s.torihiki,function(x){return x&&moji(x.mei)&&x.mei&&hairetsu(x.sagasu,moji);})||!s.torihiki.length) return '取引先のデータの形が違います';
     if(!d.zaiko||!moji(d.zaiko.html)||!moji(d.zaiko.midashi)) return '在庫表のデータの形が違います';
+    if(!moji(s.zaikoJiten)) return '出荷元の在庫のデータの形が違います';
+    if(s.zaikoJiten&&!s.shohin.every(function(x){return x.zaiko&&typeof x.zaiko==='object'&&!Array.isArray(x.zaiko)
+       &&JSON.stringify(Object.keys(x.zaiko).sort())===JSON.stringify(KOTEI.basho.slice().sort())
+       &&KOTEI.basho.every(function(b){return seisu(x.zaiko[b],0,1e9);});})) return '出荷元の在庫のデータの形が違います';
     return '';
   }
   function hyouji(d){

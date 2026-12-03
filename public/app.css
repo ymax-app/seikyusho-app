@@ -120,6 +120,7 @@ label{display:block;font-size:.82rem;color:var(--text2);min-width:0}
 .p-ue{display:flex;justify-content:space-between;gap:1em;margin:.8em 0}.p-migi{max-width:45%}
 .p-ate{font-size:1.4em;font-weight:700}.p-sou{font-size:1.3em;font-weight:700;margin:.4em 0}.p-shita{margin-top:.8em}
 .mikakutei{display:none}
+.note.chuui{border-left-color:#d08a00}
 @media(max-width:760px){
  .ue{grid-template-columns:1fr 1fr}.ue>:first-child{grid-column:1/-1}
  .gyou{grid-template-columns:1fr 1fr}.gyou .shohin{grid-column:1/-1;order:0}
