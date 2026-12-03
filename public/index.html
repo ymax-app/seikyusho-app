@@ -41,6 +41,8 @@
 <label>変更単価（税抜）<input type="text" inputmode="numeric" class="henkou" autocomplete="off" placeholder="任意"></label>
 <span class="kin">—</span><button type="button" class="kesu" aria-label="この明細を消す">消す</button></div></template>
 <div class="kei"><div class="card"><span>税抜合計10%</span><b data-k="税抜合計10%">0円</b></div><div class="card"><span>消費税10%</span><b data-k="消費税10%">0円</b></div><div class="card"><span>税抜合計8%</span><b data-k="税抜合計8%">0円</b></div><div class="card"><span>消費税8%</span><b data-k="消費税8%">0円</b></div><div class="card"><span>税込合計</span><b data-k="税込合計">0円</b></div></div>
+<div class="note chuui" id="chuui-waku" hidden><strong>注意（このまま確定できます）</strong><ul id="chuui"></ul>
+<p>在庫は <span id="chuui-jiten"></span> の在庫表のものです。前受金や、通関前・入荷前に出す請求書なら、そのまま確定してかまいません。</p></div>
 <div class="note" id="riyuu-waku"><strong>確定できません</strong><ul id="riyuu"></ul></div>
 <div class="botan"><button type="button" id="kakutei" class="shu" disabled>確定する</button><span id="matsu" hidden>番号が重ならないよう、少し待っています…</span></div>
 <p class="sub">確定すると、請求書IDが決まり、請求書の印刷とCSVの保存ができます。消費税は税率ごとに1回、1円未満を切り捨てます。</p>
