@@ -119,6 +119,12 @@ var SEIKYU={
     });
     return r;
   },
+  // 確定した請求書の題名（印刷からPDFにするときのファイル名になる）。例：20261205_○○商店_450000_請求書_261203122030
+  // ファイル名に使えない文字（\ / : * ? " < > | と制御文字）は「_」にし、前後の空白と、先頭の「.」は除く
+  daimei:function(x,id,goukei){
+    var t=(x.torihiki||'').replace(/[\\\/:*?"<>|\u0000-\u001f\u007f]/g,'_').trim().replace(/^\.+/,'');
+    return x.hi.replace(/-/g,'')+'_'+t+'_'+goukei+'_請求書_'+id;
+  },
   csv:function(x,id,D){
     function q(v){v=String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
     var g=SEIKYU.gyou(x,D), k=SEIKYU.keisan(g), r=[D.retsu];
@@ -134,7 +140,7 @@ var SEIKYU={
 function seikyuHajimeru(D){
   var K=KENSAKU.kanma;
   var $=function(s,p){return (p||document).querySelector(s);};
-  var kakutei=null, csvMoji='', hozonZumi=true, maeId='', gyouBan=0;
+  var kakutei=null, csvMoji='', hozonZumi=true, maeId='', gyouBan=0, motoDaimei=document.title;
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
   $('#kaisha').textContent=D.jisha.kaisha;$('#jiten').textContent=D.jiten;$('#sample-ue').hidden=!D.jisha.sample;
   $('#nyuryoku').hidden=false;  // JSが動くときだけ入力欄を出す
@@ -280,12 +286,12 @@ function seikyuHajimeru(D){
     kami(x,id);tomeru(true);
     $('#nyuryoku').hidden=true;$('#kekka').hidden=false;$('#id').textContent=id;$('#csv').value=csvMoji.slice(1);
     $('#hozon-jou').textContent='CSVはまだ保存していません。';
-    document.title='請求書_'+id;document.body.classList.add('kakutei');
+    document.title=SEIKYU.daimei(x,id,SEIKYU.keisan(SEIKYU.gyou(x,D))['税込合計']);document.body.classList.add('kakutei');
     osameru();window.scrollTo(0,0);
   });
   function modoru(){
     kakutei=null;csvMoji='';tomeru(false);$('#kekka').hidden=true;$('#nyuryoku').hidden=false;$('#kami').innerHTML='';$('#csv').value='';
-    document.title='請求書の作成';document.body.classList.remove('kakutei');koushin();window.scrollTo(0,0);
+    document.title=motoDaimei;document.body.classList.remove('kakutei');koushin();window.scrollTo(0,0);
   }
   $('#insatsu').addEventListener('click',function(){window.print();});
   $('#hozon').addEventListener('click',function(){
@@ -293,6 +299,21 @@ function seikyuHajimeru(D){
     a.href=u;a.download='請求書_'+kakutei.id+'.csv';document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(u);},60000);
     hozonZumi=true;$('#hozon-jou').textContent='保存の操作をしました。「請求書_'+kakutei.id+'.csv」があるか確かめてください。';
+  });
+  // 共有して保存：CSVをファイルとして、端末の共有メニューに渡す（通信はしない。渡した先のアプリが保存する）
+  function csvFile(){return new File([csvMoji],'請求書_'+kakutei.id+'.csv',{type:'text/csv'});}
+  var kyouyuu=$('#kyouyuu');
+  try{kyouyuu.hidden=!(navigator.canShare&&navigator.share&&navigator.canShare({files:[new File(['x'],'a.csv',{type:'text/csv'})]}));}catch(e){kyouyuu.hidden=true;}
+  kyouyuu.addEventListener('click',function(){
+    var id=kakutei.id;
+    // 押した直後に呼ぶ（間に待ちを入れると、ブラウザが共有を許さない）
+    navigator.share({files:[csvFile()]}).then(function(){
+      if(!kakutei||kakutei.id!==id) return;
+      hozonZumi=true;$('#hozon-jou').textContent='保存の操作をしました。共有先に「請求書_'+id+'.csv」があるか確かめてください。';
+    },function(e){
+      if(!kakutei||kakutei.id!==id) return;
+      $('#hozon-jou').textContent=e&&e.name==='AbortError'?'共有をやめました。CSVはまだ保存していません。':'共有できませんでした。「取り込み用CSVを保存」か「CSVをコピー」を使ってください。';
+    });
   });
   $('#kopi').addEventListener('click',function(){
     var t=$('#csv');$('#csv-waku').open=true;t.focus();t.setSelectionRange(0,t.value.length);
